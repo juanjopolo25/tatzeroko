@@ -74,6 +74,7 @@ describe("NativeOverlay", () => {
 		overlay = createNativeOverlay({
 			typescript,
 			openText: (file) => open.get(file),
+			openFiles: () => [...open.keys()],
 			log: (message) => logs.push(message),
 		});
 		overlay.setTypings(typings(APEX));
@@ -165,6 +166,216 @@ describe("NativeOverlay", () => {
 		);
 		expect(await codes(file)).toEqual([]);
 	}, 30000);
+
+	describe("files changed on disk while closed", () => {
+		// The helper passes Apex types on, so only the overlay's types make the
+		// script's last line an error.
+		const HELPER =
+			'import find from "@salesforce/apex/Ctl.find";\nexport const load = find;\n';
+		const USE = (from: string) =>
+			`import { load } from "${from}";\nexport async function f() {\n\tconst list = await load({ q: "" });\n\tlist[0].name;\n\tlist[0].gone;\n}\n`;
+		const remove = (file: string) => {
+			fs.rmSync(at(file), { recursive: true });
+			return at(file);
+		};
+
+		it("sees a module created, changed and deleted, with its types", async () => {
+			const main = write("app/lwc/main/main.js", USE("../util/util"));
+			expect(await codes(main)).toEqual([2307]);
+
+			const util = write("app/lwc/util/util.js", "export const other = 1;\n");
+			overlay.filesChanged([{ file: util, kind: "created" }]);
+			expect(await codes(main)).toEqual([2305]);
+
+			write("app/lwc/util/util.js", HELPER);
+			overlay.filesChanged([{ file: util, kind: "changed" }]);
+			expect(await codes(main)).toEqual([2339]);
+			const name = USE("../util/util").indexOf("name;") + 1;
+			expect((await overlay.hover(main, name))?.definition).toMatchObject({
+				file: at("app/Ctl.cls"),
+				line: 1,
+			});
+
+			overlay.filesChanged([
+				{ file: remove("app/lwc/util/util.js"), kind: "deleted" },
+			]);
+			expect(await codes(main)).toEqual([2307]);
+
+			// Created again, in a later update than its deletion, with contents
+			// no earlier version had.
+			write(
+				"app/lwc/util/util.js",
+				`${HELPER}export const recreatedOnDisk = 1;\n`,
+			);
+			overlay.filesChanged([{ file: util, kind: "created" }]);
+			expect(await codes(main)).toEqual([2339]);
+			expect((await overlay.hover(main, name))?.definition).toMatchObject({
+				file: at("app/Ctl.cls"),
+				line: 1,
+			});
+			const utilText = fs.readFileSync(util, "utf8");
+			const marker = utilText.indexOf("recreatedOnDisk") + 1;
+			expect(await overlay.hover(util, marker)).toMatchObject({
+				name: "recreatedOnDisk",
+			});
+			expect(logs).toEqual([]);
+		}, 30000);
+
+		it("sees a renamed module and a deleted folder", async () => {
+			const main = write("app/lwc/main/main.js", USE("../moved/util"));
+			const util = write("app/lwc/util/util.js", HELPER);
+			expect(await codes(main)).toEqual([2307]);
+
+			fs.mkdirSync(at("app/lwc/moved"));
+			fs.renameSync(util, at("app/lwc/moved/util.js"));
+			overlay.filesChanged([
+				{ file: util, kind: "deleted" },
+				{ file: at("app/lwc/moved/util.js"), kind: "created" },
+			]);
+			expect(await codes(main)).toEqual([2339]);
+
+			// Editors report a deleted folder once, not each file in it.
+			overlay.filesChanged([
+				{ file: remove("app/lwc/moved"), kind: "deleted" },
+			]);
+			expect(await codes(main)).toEqual([2307]);
+		}, 30000);
+
+		it("sees a declaration file the config includes, created on disk", async () => {
+			const main = write(
+				"app/lwc/main/main.js",
+				"export const x = GLOBAL_LIMIT;\n",
+			);
+			expect(await codes(main)).toEqual([2304]);
+			const declarations = write(
+				".sfdx/typings/lwc/globals.d.ts",
+				"declare const GLOBAL_LIMIT: number;\n",
+			);
+			overlay.filesChanged([{ file: declarations, kind: "created" }]);
+			expect(await codes(main)).toEqual([]);
+		}, 30000);
+
+		it("sees a file deleted and created again before the next answer", async () => {
+			const main = write("app/lwc/main/main.js", USE("../util/util"));
+			const util = write("app/lwc/util/util.js", "export const other = 1;\n");
+			expect(await codes(main)).toEqual([2305]);
+			remove("app/lwc/util/util.js");
+			write("app/lwc/util/util.js", HELPER);
+			overlay.filesChanged([
+				{ file: util, kind: "deleted" },
+				{ file: util, kind: "created" },
+			]);
+			expect(await codes(main)).toEqual([2339]);
+		}, 30000);
+
+		it("sees a module whose creation is reported as a change", async () => {
+			// As VS Code's watcher on macOS sometimes reports a new file.
+			const main = write("app/lwc/main/main.js", USE("../util/util"));
+			expect(await codes(main)).toEqual([2307]);
+			const util = write("app/lwc/util/util.js", HELPER);
+			overlay.filesChanged([{ file: util, kind: "changed" }]);
+			expect(await codes(main)).toEqual([2339]);
+		}, 30000);
+
+		it("keeps unsaved text of a file changed or deleted on disk", async () => {
+			const main = write("app/lwc/main/main.js", USE("../util/util"));
+			const util = write("app/lwc/util/util.js", "export const other = 1;\n");
+			open.set(util, HELPER);
+			overlay.documentOpened(util);
+			expect(await codes(main)).toEqual([2339]);
+
+			write("app/lwc/util/util.js", "export const other = 2;\n");
+			overlay.filesChanged([{ file: util, kind: "changed" }]);
+			expect(await codes(main)).toEqual([2339]);
+
+			overlay.filesChanged([
+				{ file: remove("app/lwc/util/util.js"), kind: "deleted" },
+			]);
+			expect(await codes(main)).toEqual([2339]);
+			expect(await codes(util)).toEqual([]);
+
+			// Closed without saving: the disk has the last word.
+			open.delete(util);
+			overlay.documentChanged(util);
+			expect(await codes(main)).toEqual([2307]);
+			expect(logs).toEqual([]);
+		}, 30000);
+
+		it("sees a file created in a folder deleted in the same batch", async () => {
+			const main = write("app/lwc/main/main.js", USE("../util/util"));
+			write("app/lwc/util/util.js", "export const other = 1;\n");
+			expect(await codes(main)).toEqual([2305]);
+			remove("app/lwc/util");
+			const util = write("app/lwc/util/util.js", HELPER);
+			overlay.filesChanged([
+				{ file: at("app/lwc/util"), kind: "deleted" },
+				{ file: util, kind: "created" },
+			]);
+			expect(await codes(main)).toEqual([2339]);
+			expect(await codes(main)).toEqual([2339]);
+		}, 30000);
+
+		it("keeps open files of a folder deleted on disk", async () => {
+			const main = write("app/lwc/main/main.js", USE("../util/util"));
+			const util = write("app/lwc/util/util.js", "export const other = 1;\n");
+			open.set(util, HELPER);
+			overlay.documentOpened(util);
+			expect(await codes(main)).toEqual([2339]);
+
+			overlay.filesChanged([{ file: remove("app/lwc/util"), kind: "deleted" }]);
+			expect(await codes(main)).toEqual([2339]);
+			expect(await codes(util)).toEqual([]);
+
+			// A new session finds the open file only in the editor.
+			overlay.setTypings(
+				typings(
+					`${APEX}\npublic class Added { @AuraEnabled public static String go() { return null; } }`,
+				),
+			);
+			expect(await codes(main)).toEqual([2339]);
+			expect(await codes(util)).toEqual([]);
+			expect(logs).toEqual([]);
+		}, 30000);
+
+		it("starts again from a config changed on disk", async () => {
+			const main = write("app/lwc/main/main.js", USE("lib/util"));
+			write("app/lwc/util/util.js", HELPER);
+			expect(await codes(main)).toEqual([2307]);
+			const config = at("app/lwc/jsconfig.json");
+			fs.writeFileSync(
+				config,
+				fs
+					.readFileSync(config, "utf8")
+					.replace(
+						'"own/*":["./own/*"]',
+						'"own/*":["./own/*"],"lib/*":["./util/*"]',
+					),
+			);
+			overlay.filesChanged([{ file: config, kind: "changed" }]);
+			expect(await codes(main)).toEqual([2339]);
+			expect(logs).toEqual([]);
+		}, 30000);
+
+		it("sees files created while new declarations arrive", async () => {
+			const main = write(
+				"app/lwc/main/main.js",
+				`${USE("../util/util")}export const x = GLOBAL_LIMIT;\n`,
+			);
+			const util = write("app/lwc/util/util.js", HELPER);
+			expect(await codes(main)).toEqual([2339, 2304]);
+			// The same module with another field: the session is kept.
+			overlay.setTypings(typings(APEX.replace("String name", "String title")));
+			const declarations = write(
+				".sfdx/typings/lwc/globals.d.ts",
+				"declare const GLOBAL_LIMIT: number;\n",
+			);
+			overlay.filesChanged([
+				{ file: declarations, kind: "created" },
+				{ file: util, kind: "changed" },
+			]);
+			expect(await codes(main)).toEqual([2339, 2339]);
+		}, 30000);
+	});
 
 	it("answers nothing without a config, a project or a usable TypeScript", async () => {
 		fs.rmSync(at("app/lwc/jsconfig.json"));
