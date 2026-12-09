@@ -1787,7 +1787,7 @@ function collectionReturn(type: string, method: string): string | undefined {
  * open `{` empties the stack and stays unmatched. Openers still on the stack
  * at the end stay unmatched.
  */
-function matchBrackets({ count, kind }: ReadonlyTokens): Int32Array {
+export function matchBrackets({ count, kind }: ReadonlyTokens): Int32Array {
 	const pairs = new Int32Array(count).fill(-1);
 	const openers: number[] = [];
 	for (let i = 0; i < count; i++) {
