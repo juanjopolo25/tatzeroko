@@ -249,26 +249,6 @@ describe("FileResolver: scope", () => {
 		expect(references("Case |c;")).toEqual(["variable Case"]);
 	});
 
-	it("declares no local in a trigger's event list", () => {
-		// `before insert` is an event, not a local `insert` of type `before` (#170).
-		const trigger = (body: string) =>
-			`trigger T on Account (before insert, after update) {\n\t${body}\n}`;
-		const file = "/w/app/triggers/T.trigger";
-		expect(
-			referencesAt(
-				"trigger T on Account (before |insert, after update) {\n}",
-				file,
-			),
-		).toEqual([]);
-		for (const dml of ["insert", "update", "delete", "undelete", "upsert"]) {
-			expect(referencesAt(trigger(`|${dml} new Account();`), file)).toEqual([]);
-		}
-		// A local declared in the body still resolves.
-		expect(referencesAt(trigger("Svc local; |local.id;"), file)).toEqual([
-			"variable Svc",
-		]);
-	});
-
 	it("declares no local in a property's accessor list", () => {
 		// `private set;` is an accessor, not a local `set` of type `private` (#171).
 		for (const modifier of ["private", "protected", "public"]) {
@@ -289,6 +269,26 @@ describe("FileResolver: scope", () => {
 		]);
 	});
 
+	it("declares no local in a trigger's event list", () => {
+		// `before insert` is an event, not a local `insert` of type `before` (#170).
+		const trigger = (body: string) =>
+			`trigger T on Account (before insert, after update) {\n\t${body}\n}`;
+		const file = "/w/app/triggers/T.trigger";
+		expect(
+			referencesAt(
+				"trigger T on Account (before |insert, after update) {\n}",
+				file,
+			),
+		).toEqual([]);
+		for (const dml of ["insert", "update", "delete", "undelete", "upsert"]) {
+			expect(referencesAt(trigger(`|${dml} new Account();`), file)).toEqual([]);
+		}
+		// A local declared in the body still resolves.
+		expect(referencesAt(trigger("Svc local; |local.id;"), file)).toEqual([
+			"variable Svc",
+		]);
+	});
+
 	it("ignores case, as Apex does", () => {
 		expect(valueBefore("ARG.|ID;")).toBe("Svc");
 		expect(references("ARG.|ID;")).toEqual(["field Base.id"]);
@@ -302,6 +302,77 @@ describe("FileResolver: scope", () => {
 				"|state.name()",
 			),
 		).toEqual(["field Svc.state"]);
+	});
+});
+
+describe("FileResolver: variables in scope", () => {
+	/** `name type` of each variable in scope at `|`, parameters marked. */
+	function variablesIn(text: string, file = PROBE): string[] {
+		const offset = text.indexOf("|");
+		const source = text.replace("|", "");
+		workspace.update(file, source);
+		return workspace
+			.resolver(file, source)
+			.variablesAt(offset)
+			.map(
+				({ name, type, isParameter }) =>
+					`${name} ${type}${isParameter ? " (parameter)" : ""}`,
+			)
+			.sort();
+	}
+	const variables = (body: string) => variablesIn(probe(body));
+	const PARAMETERS = [
+		"arg Svc (parameter)",
+		"list List<Svc> (parameter)",
+		"map Map<String,Svc> (parameter)",
+		"n Integer (parameter)",
+	];
+
+	it("lists parameters and the locals declared before the position", () => {
+		expect(variables("Svc before; | Svc after;")).toEqual(
+			[...PARAMETERS, "before Svc"].sort(),
+		);
+		expect(variables("Svc before;\n\t\tbe|")).toEqual(
+			[...PARAMETERS, "before Svc"].sort(),
+		);
+	});
+
+	it("lists each name once, the innermost declaration winning", () => {
+		expect(variables("{ String arg; | }")).toEqual(
+			[...PARAMETERS.filter((p) => !p.startsWith("arg ")), "arg String"].sort(),
+		);
+	});
+
+	it("forgets closed blocks and keeps loop variables to their loop", () => {
+		expect(variables("{ Svc inner; } |")).toEqual(PARAMETERS);
+		expect(variables("for (Svc s : list) { | }")).toContain("s Svc");
+		expect(variables("for (Svc s : list) f(|);")).toContain("s Svc");
+		expect(variables("for (Svc s : list) {} |")).toEqual(PARAMETERS);
+	});
+
+	it("leaves a local out of its own initializer", () => {
+		expect(variables("Svc a = |")).toEqual(PARAMETERS);
+	});
+
+	it("lists no field of an inline query, an accessor or a trigger event", () => {
+		expect(
+			variables("List<Order__c> r = [SELECT Id, Fake FROM Order__c]; |"),
+		).toEqual([...PARAMETERS, "r List<Order__c>"].sort());
+		expect(
+			variablesIn(
+				"public class Probe {\n\tpublic Integer x { get; private set; }\n\tvoid m() { | }\n}",
+			),
+		).toEqual([]);
+		expect(
+			variablesIn(
+				"trigger T on Account (before insert, after update) {\n\tSvc local;\n\t|\n}",
+				"/w/app/triggers/T.trigger",
+			),
+		).toEqual(["local Svc"]);
+	});
+
+	it("lists nothing outside members", () => {
+		expect(variablesIn("public class Probe {\n\t|\n}")).toEqual([]);
 	});
 });
 
