@@ -1386,7 +1386,10 @@ export class FileResolver {
 		}
 		const query = this.soql(open);
 		const element = query && elementType(query.use.type);
-		return element ? { type: element, file: query.use.file } : undefined;
+		const row = element ? { type: element, file: query.use.file } : undefined;
+		// `FROM` names an SObject, never an Apex class: a query on `Profile`
+		// is not the same-named class in a test fixture (#134, NebulaLogger).
+		return row && this.isSObject(row) ? row : undefined;
 	}
 
 	/** Types of this file whose declaration spans an offset, innermost first. */

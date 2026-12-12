@@ -50,6 +50,10 @@ const FILES: Record<string, string> = {
 	public static List<Row> load(Id x) { return null; }
 	void inside() { super.self(); state.name(); }
 }`,
+	// `FROM` names an SObject, so this class must not become a query's row.
+	"/w/app/classes/Shadowed.cls": `public class Shadowed {
+	public String Name;
+}`,
 	// A static field named like an inner class (as NPSP's
 	// `SfdoInstrumentationService.lastCallData`); Apex names ignore case.
 	// An inaccessible field would not compete with the type.
@@ -630,6 +634,12 @@ describe("FileResolver: SObject fields and inline SOQL", () => {
 			"field Order__c.Total__c",
 		]);
 		expect(references("List<Order__c> rows; rows.|Total__c;")).toEqual([]);
+	});
+
+	it("does not take the row from an Apex class named like the queried object", () => {
+		// NebulaLogger's name-shadowing fixtures declare `Profile` and
+		// `CustomPermission`; a query on those names still names the SObject.
+		expect(references("[SELECT Id FROM Shadowed LIMIT 1].|Name;")).toEqual([]);
 	});
 
 	it("names a field whose metadata gives no type, without typing it", () => {
