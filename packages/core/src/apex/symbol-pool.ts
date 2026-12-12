@@ -26,6 +26,17 @@ export class SymbolPool {
 	/** Entries interned but not held by an owner yet; see `trim`. */
 	private readonly unownedStrings = new Set<string>();
 	private readonly unownedLists = new Set<string>();
+	/** Whether `intern` and `list` record unclaimed entries for `trim`. */
+	private unclaimed = false;
+
+	/**
+	 * Starts recording entries that no owner claims, so `trim` can drop those
+	 * an extraction interned but its facts never kept. A pool without owners
+	 * leaves this off, as every entry would be unclaimed.
+	 */
+	trackUnclaimed() {
+		this.unclaimed = true;
+	}
 
 	/** The pool's copy of an equal string, made on first sight. */
 	intern(value: string): string {
@@ -36,7 +47,9 @@ export class SymbolPool {
 
 		const copy = Buffer.from(value, "utf8").toString("utf8");
 		this.strings.set(copy, copy);
-		this.unownedStrings.add(copy);
+		if (this.unclaimed) {
+			this.unownedStrings.add(copy);
+		}
 		return copy;
 	}
 
@@ -85,7 +98,9 @@ export class SymbolPool {
 
 		const copy = Object.freeze(values.slice());
 		this.lists.set(key, copy);
-		this.unownedLists.add(key);
+		if (this.unclaimed) {
+			this.unownedLists.add(key);
+		}
 		return copy;
 	}
 

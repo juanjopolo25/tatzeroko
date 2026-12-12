@@ -108,7 +108,9 @@ export class ApexIndex {
 	/** Tokens of open documents, from `update`; see {@link LexedTexts}. */
 	private readonly lexed = new LexedTexts();
 
-	constructor(private model: WorkspaceModel) {}
+	constructor(private model: WorkspaceModel) {
+		this.pool.trackUnclaimed();
+	}
 
 	/**
 	 * An open document's tokens, when `text` is the text last indexed for it;
