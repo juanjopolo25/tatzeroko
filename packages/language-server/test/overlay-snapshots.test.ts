@@ -17,7 +17,9 @@ import type {
 /**
  * A compiler API that records what the overlay does with it. Its snapshots
  * refuse queries once disposed, and closing disposes those still held, as
- * TypeScript 7's client does.
+ * TypeScript 7's client does. The client frees a snapshot before it asks the
+ * server to release it, so a refused release leaves the server holding it
+ * until the session closes, as the real API does.
  */
 const fake = vi.hoisted(() => {
 	const state = {
@@ -39,6 +41,8 @@ const fake = vi.hoisted(() => {
 		openSessions: 0,
 		/** Snapshots handed out and not yet disposed, released or closed. */
 		liveSnapshots: 0,
+		/** Snapshots servers still hold: freed by an accepted release or a close. */
+		serverSnapshots: 0,
 		/** Snapshots the real API handed out, for the TypeScript 7 test. */
 		realSnapshots: [] as Array<{ isDisposed(): boolean }>,
 	};
@@ -46,11 +50,19 @@ const fake = vi.hoisted(() => {
 	const createSnapshot = () => {
 		const id = state.nextId++;
 		let isDisposed = false;
+		let isFreedOnServer = false;
 		state.liveSnapshots++;
+		state.serverSnapshots++;
 		const end = () => {
 			if (!isDisposed) {
 				isDisposed = true;
 				state.liveSnapshots--;
+			}
+		};
+		const freeOnServer = () => {
+			if (!isFreedOnServer) {
+				isFreedOnServer = true;
+				state.serverSnapshots--;
 			}
 		};
 		const read = async (what: string) => {
@@ -84,6 +96,7 @@ const fake = vi.hoisted(() => {
 			id,
 			isDisposed: () => isDisposed,
 			markDisposed: end,
+			freeOnServer,
 			getProject: () => project,
 			dispose: async () => {
 				state.events.push(`release ${id}`);
@@ -95,6 +108,7 @@ const fake = vi.hoisted(() => {
 				if (state.failRelease) {
 					throw new Error("release refused");
 				}
+				freeOnServer();
 			},
 		};
 	};
@@ -131,6 +145,11 @@ const fake = vi.hoisted(() => {
 				const open = held.filter((snapshot) => !snapshot.isDisposed());
 				for (const snapshot of open) {
 					snapshot.markDisposed();
+				}
+				// Stopping the server frees every snapshot it still held,
+				// including one whose release it refused.
+				for (const snapshot of held) {
+					snapshot.freeOnServer();
 				}
 				state.events.push(`close [${open.map(({ id }) => id).join(",")}]`);
 			},
@@ -251,6 +270,7 @@ describe("overlay snapshots", () => {
 			failUpdate: false,
 			openSessions: 0,
 			liveSnapshots: 0,
+			serverSnapshots: 0,
 			updateGate: undefined,
 			closeGate: undefined,
 			afterQuery: undefined,
@@ -379,14 +399,16 @@ describe("overlay snapshots", () => {
 		overlay.dispose();
 	});
 
-	it("logs a failed release, and keeps answering", async () => {
+	it("logs a failed release once per session, and keeps answering", async () => {
 		const overlay = createOverlay({});
 		fake.state.failRelease = true;
 		for (let query = 0; query < 5; query++) {
 			expect(await overlay.diagnostics(file)).toEqual([]);
 		}
+		// The session that saw the failure is closed and replaced, so the
+		// refusal is logged once per session rather than once per request.
 		expect(logs).toEqual(
-			Array(4).fill(
+			Array(2).fill(
 				"[tatzeroko] TypeScript 7: could not release a snapshot: Error: release refused",
 			),
 		);
@@ -866,6 +888,80 @@ describe("overlay snapshots", () => {
 				"hover 2",
 			]);
 			overlay.dispose();
+		});
+	});
+
+	/**
+	 * A refused release leaves the snapshot on the server: the client has
+	 * already disposed it, and nothing else frees it but stopping the session.
+	 * A session whose release was refused is closed once the request that saw
+	 * it has answered, so repeated refusals cannot accumulate.
+	 */
+	describe("failed releases", () => {
+		it("stops a session whose release was refused, leaving nothing on its server", async () => {
+			const overlay = createOverlay({});
+			expect(await overlay.diagnostics(file)).toEqual([]);
+			expect(fake.state.serverSnapshots).toBe(1);
+			fake.state.failRelease = true;
+
+			for (let request = 0; request < 20; request++) {
+				open.set(file, `${SCRIPT}// edited ${request}\n`);
+				overlay.documentChanged(file);
+				// Every request answers: a refused release is not a failure.
+				expect(await overlay.diagnostics(file)).toEqual([]);
+				// The session is stopped after the request, which frees what
+				// its server still held; a new one may start for the next.
+				await vi.waitFor(() =>
+					expect(fake.state.serverSnapshots).toBeLessThanOrEqual(1),
+				);
+				expect(fake.state.liveSnapshots).toBeLessThanOrEqual(1);
+			}
+
+			expect(fake.state.serverSnapshots).toBe(1);
+			expect(fake.state.openSessions).toBe(1);
+			// One line per refused release: the session that saw it is closed.
+			expect(logs).toHaveLength(10);
+			overlay.dispose();
+			await vi.waitFor(() => expect(fake.state.serverSnapshots).toBe(0));
+			expect(fake.state.liveSnapshots).toBe(0);
+		});
+
+		it("keeps one session and one snapshot once releases succeed again", async () => {
+			const overlay = createOverlay({});
+			expect(await overlay.diagnostics(file)).toEqual([]);
+			fake.state.failRelease = true;
+			for (let request = 0; request < 10; request++) {
+				open.set(file, `${SCRIPT}// edited ${request}\n`);
+				overlay.documentChanged(file);
+				expect(await overlay.diagnostics(file)).toEqual([]);
+				await vi.waitFor(() =>
+					expect(fake.state.serverSnapshots).toBeLessThanOrEqual(1),
+				);
+			}
+			fake.state.failRelease = false;
+
+			open.set(file, `${SCRIPT}// edited once more\n`);
+			overlay.documentChanged(file);
+			expect(await overlay.diagnostics(file)).toEqual([]);
+			expect(fake.state.openSessions).toBe(1);
+			expect(fake.state.liveSnapshots).toBe(1);
+			expect(fake.state.serverSnapshots).toBe(1);
+			overlay.dispose();
+			await vi.waitFor(() => expect(fake.state.serverSnapshots).toBe(0));
+		});
+
+		it("keeps no replaced snapshot when its release succeeds", async () => {
+			const overlay = createOverlay({});
+			expect(await overlay.diagnostics(file)).toEqual([]);
+			open.set(file, `${SCRIPT}// edited\n`);
+			overlay.documentChanged(file);
+			expect(await overlay.diagnostics(file)).toEqual([]);
+			// The server freed the replaced snapshot and holds this one only.
+			expect(fake.state.serverSnapshots).toBe(1);
+			expect(fake.state.liveSnapshots).toBe(1);
+			overlay.dispose();
+			await vi.waitFor(() => expect(fake.state.serverSnapshots).toBe(0));
+			expect(fake.state.liveSnapshots).toBe(0);
 		});
 	});
 
