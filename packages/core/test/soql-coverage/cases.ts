@@ -311,7 +311,6 @@ export const cases: readonly SoqlCase[] = [
 		code: "List<Account> r = [SELECT Id, (SELECT |LastName FROM Contacts) FROM Account];",
 		expect: ["Contact.LastName"],
 		note: "standard relationship",
-		known: "documented limitation: child relationships of standard objects",
 	},
 	{
 		id: "C4",
@@ -321,7 +320,6 @@ export const cases: readonly SoqlCase[] = [
 		expect: ["Contact.AccountId"],
 		alt: [["Account.Contacts"]],
 		note: "standard relationship name",
-		known: "documented limitation: child relationships of standard objects",
 	},
 	{
 		id: "C5",
@@ -444,6 +442,15 @@ export const cases: readonly SoqlCase[] = [
 		kind: "type",
 		code: "Integer s = [SELECT Id, (SELECT Id FROM Lines__r WHERE (Quantity__c > 1 AND (Quantity__c < 9))) FROM Invoice__c].|size();",
 		expect: "List<Invoice__c>",
+	},
+	{
+		id: "N8",
+		dim: "nested parentheses in a subquery WHERE",
+		kind: "nav",
+		code: "List<Account> r = [SELECT Name, (SELECT |LastName FROM Contacts WHERE (Email != null AND (Title = 'CEO' OR Title = 'CFO'))) FROM Account];",
+		expect: ["Contact.LastName"],
+		note: "the issue's query: a standard child relationship",
+		unverified: true,
 	},
 	// ---------------------------------------------------------------- outer WHERE nested parens
 	{
@@ -1251,7 +1258,6 @@ export const cases: readonly SoqlCase[] = [
 		code: "List<ns__Widget__c> r = [SELECT Id, (SELECT |ns__Label__c FROM ns__Gadgets__r) FROM ns__Widget__c];",
 		expect: ["Gadget__c.Label__c (ns)"],
 		note: "namespaced child relationship",
-		known: "#152",
 	},
 	{
 		id: "E11",
