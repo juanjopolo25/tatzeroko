@@ -158,7 +158,11 @@ export function generateTypings(
 		addNamedEntry({
 			module: moduleOf(definition, definition.namespace),
 			type: NAMED_TYPES[definition.kind],
-			source: definition,
+			source: {
+				file: definition.file,
+				position: definition.position,
+				length: definition.length,
+			},
 			...(definition.value !== undefined ? { doc: definition.value } : {}),
 		});
 	}
@@ -220,6 +224,10 @@ const RESERVED_WORDS = new Set(
 	),
 );
 
+/** Length of the token at `column`: a word, or the one character there. */
+const tokenLength = (line: string, column: number) =>
+	/^[\w$]+/.exec(line.slice(column))?.[0].length ?? 1;
+
 /**
  * Collects a declaration file's lines and the positions of mapped names within
  * them, then writes the file and its declaration map.
@@ -234,16 +242,26 @@ class Writer {
 		this.lines.push(...text.split("\n"));
 	}
 
-	/** A line holding `name`, which leads to `source`. */
+	/**
+	 * A line holding `name`, which leads to `source`. `source.length` is the
+	 * name's length in its own file; it defaults to the generated name's, which
+	 * is only right when the two are spelt the same.
+	 */
 	mapped(
 		before: string,
 		name: string,
 		after: string,
-		source: { readonly file: string; readonly position: Position },
+		source: {
+			readonly file: string;
+			readonly position: Position;
+			readonly length?: number;
+		},
 		/** Offsets into `after` that lead to the same place. */
 		also: ReadonlyArray<number> = [],
 	) {
+		const line = before + name + after;
 		const nameEnd = before.length + name.length;
+		const originalLength = source.length ?? name.length;
 		for (const column of [
 			before.length,
 			...also.map((offsetInAfter) => nameEnd + offsetInAfter),
@@ -252,16 +270,23 @@ class Writer {
 				generated: { line: this.lines.length, column },
 				source: path.posix.relative(path.posix.dirname(this.file), source.file),
 				original: source.position,
-				length: name.length,
+				generatedLength: tokenLength(line, column),
+				originalLength,
 			});
 		}
 
-		this.lines.push(before + name + after);
+		this.lines.push(line);
 	}
 
 	/** Adds the file and its map to `files`, under the writer's path. */
 	finish(files: Record<string, string>) {
 		const base = path.posix.basename(this.file);
+		// `also` columns can follow the primary name's end, so order the lot.
+		this.mappings.sort(
+			(left, right) =>
+				left.generated.line - right.generated.line ||
+				left.generated.column - right.generated.column,
+		);
 		files[this.file] =
 			`${this.lines.join("\n")}\n//# sourceMappingURL=${base}.map\n`;
 		files[`${this.file}.map`] = sourceMap(base, this.mappings);
@@ -309,7 +334,12 @@ function renderMethod(
 		"declare const ",
 		name,
 		signatures,
-		{ file, position: exposed ?? { line: 0, column: 0 } },
+		{
+			file,
+			position: exposed ?? { line: 0, column: 0 },
+			// A reserved word gains a suffix in the generated name only.
+			length: method.name.length,
+		},
 		// A call leads to its signature as well, not only to the constant.
 		[signatures.indexOf("("), signatures.indexOf("new (")],
 	);
@@ -329,7 +359,11 @@ const NAMED_TYPES: Record<NamedKind, string> = {
 type NamedEntry = {
 	readonly module: string;
 	readonly type: string;
-	readonly source: { readonly file: string; readonly position: Position };
+	readonly source: {
+		readonly file: string;
+		readonly position: Position;
+		readonly length: number;
+	};
 	/** Shown on hover, e.g. a label's text. */
 	readonly doc?: string;
 };
@@ -376,7 +410,11 @@ function* schemaImports(
 					yield {
 						module,
 						type: SCHEMA_OBJECT,
-						source: { file: objectFile, position: { line: 0, column: 0 } },
+						source: {
+							file: objectFile,
+							position: { line: 0, column: 0 },
+							length: 0,
+						},
 						doc: `\`${object}\`: object`,
 					};
 				}
@@ -399,7 +437,13 @@ function* schemaImports(
 				yield {
 					module,
 					type: SCHEMA_FIELD,
-					source: field,
+					source: {
+						file: field.file,
+						position: field.position,
+						// A view from outside the namespace prefixes the name in
+						// memory only; the file holds the unprefixed spelling.
+						length: field.nameLength ?? field.name.length,
+					},
 					doc: `\`${[object, ...fieldPath].join(".")}\`: ${fieldKind(field)}`,
 				};
 			}
@@ -464,7 +508,11 @@ function renderShapes(
 				"\t",
 				field.name,
 				`${field.optional ? "?" : ""}: ${field.type};`,
-				field,
+				{
+					file: field.file,
+					position: field.position,
+					length: field.length,
+				},
 			);
 		}
 		writer.line("}");
