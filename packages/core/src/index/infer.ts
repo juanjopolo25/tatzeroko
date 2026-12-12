@@ -406,6 +406,7 @@ export class FileResolver {
 			const chain = this.identChainEndingAt(token);
 			return chain ? this.typeReference(chain.join(".")) : NOTHING;
 		}
+		const args = this.arguments(token);
 		if (receiver.isType) {
 			const inner = this.index.resolveType(
 				`${receiver.use.type}.${name}`,
@@ -422,12 +423,11 @@ export class FileResolver {
 				};
 			}
 		}
-		return this.memberReferences(
-			receiver.use,
-			name,
-			this.arguments(token),
-			token,
-		);
+		const found = this.memberReferences(receiver.use, name, args, token);
+		// `[SELECT …].Field` reads a field of one row, which Apex allows.
+		const row =
+			found.references.length === 0 ? this.queryRow(before) : undefined;
+		return row ? this.memberReferences(row, name, args, token) : found;
 	}
 
 	/**
@@ -971,7 +971,8 @@ export class FileResolver {
 	private evaluateName(token: number): Value | undefined {
 		const word = this.word(token);
 		if (this.kind(token - 1) === DOT) {
-			const receiver = this.evaluate(this.beforeDot(token));
+			const before = this.beforeDot(token);
+			const receiver = this.evaluate(before);
 			if (receiver) {
 				if (receiver.isType) {
 					if (word === "class") {
@@ -996,7 +997,19 @@ export class FileResolver {
 						return this.typeValue(inner[0]);
 					}
 				}
-				return this.memberType(receiver.use, this.raw(token), undefined, token);
+				const member = this.memberType(
+					receiver.use,
+					this.raw(token),
+					undefined,
+					token,
+				);
+				if (member) {
+					return member;
+				}
+				const row = this.queryRow(before);
+				return row
+					? this.memberType(row, this.raw(token), undefined, token)
+					: undefined;
 			}
 			const chain = this.identChainEndingAt(token);
 			if (!chain) {
@@ -1359,6 +1372,28 @@ export class FileResolver {
 			return undefined;
 		}
 		return this.instance(`List<${this.raw(object)}>`);
+	}
+
+	/**
+	 * The row an inline query ending at a token yields: `[SELECT …].Field`
+	 * reads a field of one record of the queried object, as Apex allows,
+	 * while the query itself stays `List<…>`. Undefined when the token does
+	 * not close a query, or the query's type names no element (#134).
+	 */
+	private queryRow(end: number): TypeUse | undefined {
+		if (this.kind(end) !== RBRACKET) {
+			return undefined;
+		}
+		const open = this.pairs[end];
+		if (open < 0 || !this.isQueryOpen(open)) {
+			return undefined;
+		}
+		const query = this.soql(open);
+		const element = query && elementType(query.use.type);
+		const row = element ? { type: element, file: query.use.file } : undefined;
+		// `FROM` names an SObject, never an Apex class: a query on `Profile`
+		// is not the same-named class in a test fixture (#134, NebulaLogger).
+		return row && this.isSObject(row) ? row : undefined;
 	}
 
 	/** Types of this file whose declaration spans an offset, innermost first. */

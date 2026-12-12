@@ -107,10 +107,16 @@ export const getProject = async (
 		const replaced = session.snapshot;
 		session.snapshot = snapshot;
 		if (replaced && replaced !== snapshot) {
-			await releaseSnapshot(context.options, replaced);
+			const released = await releaseSnapshot(context.options, replaced);
 			// Closing the session meanwhile also disposed the new snapshot.
 			if (state.generation !== generation) {
 				return undefined;
+			}
+			if (!released) {
+				// Its server still holds the snapshot. Close the session once
+				// this request has answered, so that a server which keeps
+				// refusing releases cannot accumulate them.
+				session.releaseFailed = true;
 			}
 		}
 	}
@@ -172,18 +178,27 @@ const openFilesMissingOnDisk = (
 /**
  * Releases a snapshot no query reads any more. A failure leaves it with the
  * server until the session closes, which does not affect answers from newer
- * snapshots, so it is logged and the query goes on.
+ * snapshots. The failure is reported, so that the caller can close the
+ * session rather than let a server which keeps refusing releases retain one
+ * snapshot per request. It is logged unless the session already logged one.
+ *
+ * True when the snapshot was released.
  */
 const releaseSnapshot = async (
 	options: NativeOverlayOptions,
 	snapshot: NativeSnapshot,
-): Promise<void> => {
+	logFailure = true,
+): Promise<boolean> => {
 	try {
 		await snapshot.dispose();
+		return true;
 	} catch (error) {
-		options.log?.(
-			`[tatzeroko] TypeScript 7: could not release a snapshot: ${String(error)}`,
-		);
+		if (logFailure) {
+			options.log?.(
+				`[tatzeroko] TypeScript 7: could not release a snapshot: ${String(error)}`,
+			);
+		}
+		return false;
 	}
 };
 
@@ -255,7 +270,14 @@ const closeSession = (
 	void (async () => {
 		try {
 			if (snapshot) {
-				await releaseSnapshot(options, snapshot);
+				// A release this session's server already refused was logged
+				// then; closing is the answer to it, and its own attempt adds
+				// no line.
+				await releaseSnapshot(
+					options,
+					snapshot,
+					session.releaseFailed !== true,
+				);
 			}
 		} finally {
 			// Closing is best effort: the session is abandoned either way.
