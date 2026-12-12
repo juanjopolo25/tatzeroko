@@ -261,6 +261,17 @@ const SPECIAL_PROPERTIES = new Map<string, string>([
 	]),
 ]);
 
+/**
+ * Whether a component bundle is exposed: `<isExposed>true</isExposed>` in its
+ * `.js-meta.xml`. Anything else — the element false or absent, or a file that
+ * cannot be read — exposes nothing, which is what Salesforce defaults to.
+ * Comments are blanked first, so a commented-out element is not read.
+ */
+export function lwcExposed(xml: string): boolean {
+	const uncommented = xml.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+	return /<isExposed>\s*true\s*<\/isExposed>/.test(uncommented);
+}
+
 /** Properties whose attribute is not their kebab case: `htmlFor` is `for`. */
 export const SPECIAL_ATTRIBUTES = new Map(
 	[...SPECIAL_PROPERTIES].map(([attribute, property]) => [property, attribute]),

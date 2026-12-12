@@ -294,14 +294,21 @@ describe("scanWorkspace", () => {
 			write("sfdx-project.json", '{"packageDirectories":[{"path":"f"}]}');
 			write("f/classes/A.cls", "class A {}");
 			write("f/lwc/btn/btn.js", "");
+			write("f/lwc/btn/btn.js-meta.xml", "<isExposed>true</isExposed>");
 			write("f/lwc/btn/__tests__/btn.test.js", "");
 			write("node_modules/x/B.cls", "class B {}");
 			write(".sfdx/C.cls", "class C {}");
 			const scan = await scanWorkspace([root, root]);
 			expect(scan.model.projects).toHaveLength(1);
 			expect(scan.apexFiles).toEqual([`${root}/f/classes/A.cls`]);
-			expect(scan.lwcFiles).toEqual([`${root}/f/lwc/btn/btn.js`]);
+			expect(scan.lwcFiles).toEqual([
+				`${root}/f/lwc/btn/btn.js`,
+				`${root}/f/lwc/btn/btn.js-meta.xml`,
+			]);
 			expect(isRelevantPath(root, `${root}/f/classes/A.cls`)).toBe(true);
+			expect(isRelevantPath(root, `${root}/f/lwc/btn/btn.js-meta.xml`)).toBe(
+				true,
+			);
 			expect(isRelevantPath(root, `${root}/node_modules/x/B.cls`)).toBe(false);
 			expect(isRelevantPath(root, `${root}/.git/index`)).toBe(false);
 			// Only below the root: not beside it, above it or elsewhere.
