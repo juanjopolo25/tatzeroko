@@ -492,7 +492,10 @@ export function toSymbol(
 			];
 		case "sobjectField": {
 			const { object, field } = reference;
-			const found = sobjects.field(object.type, field, object.file);
+			const found =
+				sobjects.field(object.type, field, object.file) ??
+				// A child relationship is the lookup another object declares.
+				sobjects.childRelationship(object.type, field, object.file)?.field;
 			return found ? [fieldSymbol(found)] : [];
 		}
 		default:
