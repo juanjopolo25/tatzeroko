@@ -3,6 +3,7 @@ import type { Position } from "../apex/position";
 import type { ApexIndex, IndexedType } from "../index/apex-index";
 import { elementType } from "../index/infer";
 import { isSObjectName } from "../index/platform";
+import { isStandardObjectName } from "../index/standard-objects";
 import {
 	fieldTypeScript,
 	type SObjectIndex,
@@ -134,12 +135,15 @@ export class ApexTypeMapper {
 		}
 
 		// A name nothing declares may be a class, an enum, a platform type or an
-		// object without metadata here: only an SObject suffix tells which.
+		// object without metadata here: only an SObject suffix tells which, or a
+		// standard object's name, which the reference fixes.
 		const object = this.sobjects.object(type, fromFile);
 		if (object) {
 			return this.objectShape(object, fromFile);
 		}
-		return isSObjectName(type) ? "_.SObjectRecord" : "any";
+		return isSObjectName(type) || isStandardObjectName(type)
+			? "_.SObjectRecord"
+			: "any";
 	}
 
 	/**
