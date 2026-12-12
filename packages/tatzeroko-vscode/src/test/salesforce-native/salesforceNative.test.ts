@@ -30,20 +30,26 @@ const STARTUP_MS = 90_000;
 type Answer = vscode.Location | vscode.LocationLink;
 
 /**
- * File and 1-based line of each place VS Code shows. It merges only answers
- * with the same file and range, so two answers on one line with different
- * ranges are listed twice, as the user sees them.
+ * File and 1-based line of each place VS Code shows. `ReferencesModel` in
+ * `src/vs/editor/contrib/gotoSymbol/browser/referencesModel.ts` groups and
+ * merges by URI and `LocationLink.range`, the target range; a `Location` is
+ * such a link with the same range and selection. The selection range only
+ * decides what is selected after the jump, so it must not be the merge key.
  */
 const places = (answers: ReadonlyArray<Answer>) => {
 	const shown = new Map<string, string>();
 	for (const answer of answers) {
-		const [uri, range] =
+		const [uri, range, selection] =
 			"targetUri" in answer
-				? [answer.targetUri, answer.targetSelectionRange ?? answer.targetRange]
-				: [answer.uri, answer.range];
+				? [
+						answer.targetUri,
+						answer.targetRange,
+						answer.targetSelectionRange ?? answer.targetRange,
+					]
+				: [answer.uri, answer.range, answer.range];
 		shown.set(
 			`${uri.toString()}#${range.start.line}:${range.start.character}-${range.end.line}:${range.end.character}`,
-			`${path.basename(uri.fsPath)}:${range.start.line + 1}`,
+			`${path.basename(uri.fsPath)}:${selection.start.line + 1}`,
 		);
 	}
 	return [...shown.values()];
