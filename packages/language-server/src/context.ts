@@ -58,10 +58,12 @@ export type ServerContext = {
 };
 
 /** A position in an open document, as the workspace service takes it. */
-type DocumentPosition = {
+export type DocumentPosition = {
 	readonly file: string;
 	readonly text: string;
 	readonly offset: number;
+	/** The editor's version of the text. */
+	readonly version: number;
 };
 
 /** The file path of a `file:` URI, or undefined for any other URI. */
@@ -93,6 +95,7 @@ export const resolveDocumentPosition = (
 		file,
 		text: document.getText(),
 		offset: document.offsetAt(position),
+		version: document.version,
 	};
 };
 
