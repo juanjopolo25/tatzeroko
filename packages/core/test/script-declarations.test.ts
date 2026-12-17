@@ -50,7 +50,8 @@ describe("script declarations", () => {
 
 		expect(declarations["@salesforce/apex/Ctl.search"]).toEqual({
 			kind: "method",
-			signature: "search(params: { query?: string | null }): Promise<any[]>",
+			signature:
+				"search(params: { query?: string | null }): Promise<_.SObjectRecord[]>",
 		});
 		// A label's text is kept as it is, line breaks included.
 		expect(declarations["@salesforce/label/c.Hi"]).toEqual({
