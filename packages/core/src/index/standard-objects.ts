@@ -20,7 +20,6 @@ const NAMES: ReadonlyArray<string> = [
 	"AccountHistory",
 	"AccountShare",
 	"ActivityHistory",
-	"AggregateResult",
 	"Asset",
 	"AssetRelationship",
 	"AssignmentRule",

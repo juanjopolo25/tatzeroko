@@ -63,8 +63,8 @@ describe("WorkspaceService", () => {
 	it("publishes documented, typed declarations", () => {
 		const text = declaration("@salesforce/apex/Ctl.search");
 		expect(text).toContain("search: { (params: { query?: string | null })");
-		// No metadata or describe file says `Contact` is an object here.
-		expect(text).toContain("Promise<any[]>");
+		// Contact is a standard object even without project metadata.
+		expect(text).toContain("Promise<_.SObjectRecord[]>");
 		expect(text).toContain("@param params.query - The search term.");
 		expect(project()?.modules["c/btn"]).toMatch(/lwc\/btn\/btn\.js$/);
 	});

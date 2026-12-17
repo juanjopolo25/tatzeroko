@@ -141,6 +141,11 @@ export class ApexTypeMapper {
 		if (object) {
 			return this.objectShape(object, fromFile);
 		}
+		// AggregateResult is Salesforce's read-only SObject query-result type,
+		// not a standard object. Its fields depend on the aggregate query.
+		if (type.toLowerCase() === "aggregateresult") {
+			return "_.SObjectRecord";
+		}
 		return isSObjectName(type) || isStandardObjectName(type)
 			? "_.SObjectRecord"
 			: "any";

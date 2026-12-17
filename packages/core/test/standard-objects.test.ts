@@ -17,6 +17,7 @@ import {
 
 const CONTROLLER = `public class C {
 	@AuraEnabled public static Account account() { return null; }
+	@AuraEnabled public static AggregateResult aggregate() { return null; }
 	@AuraEnabled public static Nimbus nimbus() { return null; }
 	@AuraEnabled public static Thing__c custom() { return null; }
 }`;
@@ -63,6 +64,12 @@ describe("standard objects without metadata", () => {
 		expect(files["/w/.tatzeroko-virtual/shapes.d.ts"]).not.toContain(
 			"interface Account",
 		);
+	});
+
+	it("types AggregateResult as a query-result SObject, not a standard object", () => {
+		const { files } = typings();
+		expect(method(files, "aggregate")).toContain("Promise<_.SObjectRecord>");
+		expect(isStandardObjectName("AggregateResult")).toBe(false);
 	});
 
 	it("keeps the shape of an object its metadata describes", () => {
