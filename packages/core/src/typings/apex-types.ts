@@ -53,6 +53,8 @@ export type ShapeField = {
 	readonly optional: boolean;
 	readonly file: string;
 	readonly position: Position;
+	/** Length of the field's name in `file`; a relationship differs. */
+	readonly length: number;
 };
 
 /** An interface in the shapes file, for an Apex class or an SObject. */
@@ -182,6 +184,7 @@ export class ApexTypeMapper {
 					optional: false,
 					file,
 					position,
+					length: field.nameLength ?? field.name.length,
 				});
 				continue;
 			}
@@ -192,17 +195,20 @@ export class ApexTypeMapper {
 				optional: false,
 				file,
 				position,
+				length: field.nameLength ?? field.name.length,
 			});
 			if (!field.referenceTo || !field.name.endsWith("__c")) {
 				continue;
 			}
 
+			// The relationship is spelt `__r` where the field is `__c`.
 			fields.push({
 				name: `${field.name.slice(0, -1)}r`,
 				type: this.map(field.referenceTo, fromFile),
 				optional: false,
 				file,
 				position,
+				length: field.nameLength ?? field.name.length,
 			});
 		}
 
@@ -258,6 +264,7 @@ export class ApexTypeMapper {
 					optional: false,
 					file: owner.file,
 					position: exposed,
+					length: member.name.length,
 				});
 			}
 
