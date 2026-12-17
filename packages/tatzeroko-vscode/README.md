@@ -63,7 +63,9 @@ TypeScript server plugin.
 **TypeScript 7 native preview (experimental).** The preview loads no plugins. Tatzeroko corrects its answers for the
 modules it knows through the preview's middleware API: diagnostics, go to definition, hover and module-name completion.
 TypeScript 7's own type checking still treats those imports as `any`. If a preview changes or drops that API, the
-affected answers fall back to TypeScript's own and nothing else stops working.
+affected answers fall back to TypeScript's own and nothing else stops working. Which diagnostics are kept, added or
+removed, and what the correction does not cover, is specified in
+[docs/native-typescript.md](../../docs/native-typescript.md).
 
 This needs a TypeScript 7 build with a compatible API, and it is tested on current VS Code versions. Older VS Code
 versions may be offered an earlier preview without that API. Tatzeroko then answers navigation in scripts itself, and

@@ -201,6 +201,10 @@ checking, inference and quick fixes treat imported values as `any`; Tatzeroko
 removes the unresolved-module errors, adds the diagnostics it computes for those
 imports, and replaces hovers that fell back to `any`.
 
+How the diagnostics are reconciled — which are kept, added, replaced or
+removed, and what is not covered — is specified in
+[native-typescript.md](native-typescript.md).
+
 The server computes those answers in its own TypeScript 7 session, which reads
 unsaved editor text first and the disk otherwise. Changes on disk reach it from
 the editor's file watcher, as created, changed or deleted, and are reported to
