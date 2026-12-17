@@ -1,8 +1,19 @@
 # Tatzeroko Language Tools
 
-Salesforce workspace awareness for VS Code. Tatzeroko connects Apex, Lightning web components, Aura, Visualforce,
-flows and metadata, so that go to definition, hover, completion and types work across them. It needs no
-configuration and writes nothing to your project.
+Follow a Lightning web component's Apex import to its method definition and see the
+parameter and return types in VS Code. Tatzeroko reads your Salesforce project and
+keeps generated declarations in memory.
+
+[Tatzeroko](https://tatzeroko.dev) · [Documentation](https://tatzeroko.dev/docs/) ·
+[Getting started](https://tatzeroko.dev/docs/getting-started/)
+
+## Install
+
+In VS Code 1.100 or later, install [Tatzeroko Language Tools](https://marketplace.visualstudio.com/items?itemName=tatzeroko.tatzeroko-vscode)
+or open Quick Open (`Ctrl+P` or `Cmd+P`) and run `ext install tatzeroko.tatzeroko-vscode`.
+
+Open a folder containing a Salesforce project with `sfdx-project.json`. Run **Tatzeroko: Show Status**
+from the Command Palette to confirm project discovery.
 
 ## What it does
 
@@ -52,13 +63,20 @@ TypeScript server plugin.
 **TypeScript 7 native preview (experimental).** The preview loads no plugins. Tatzeroko corrects its answers for the
 modules it knows through the preview's middleware API: diagnostics, go to definition, hover and module-name completion.
 TypeScript 7's own type checking still treats those imports as `any`. If a preview changes or drops that API, the
-affected answers fall back to TypeScript's own and nothing else stops working.
+affected answers fall back to TypeScript's own and nothing else stops working. Which diagnostics are kept, added or
+removed, and what the correction does not cover, is specified in
+[docs/native-typescript.md](../../docs/native-typescript.md).
 
 This needs a TypeScript 7 build with a compatible API, and it is tested on current VS Code versions. Older VS Code
 versions may be offered an earlier preview without that API. Tatzeroko then answers navigation in scripts itself, and
 **Tatzeroko: Show Status** reports "TypeScript 7 without its API".
 
 ## Commands and settings
+
+See [commands and settings](https://tatzeroko.dev/docs/references/commands-and-settings/) and
+[limits](https://tatzeroko.dev/docs/references/limits/) for the latest stable release.
+On GitHub, the settings and limits below describe the source branch and can include work
+that has not reached the Marketplace.
 
 - **Tatzeroko: Show Status** lists the projects found, their namespaces and package directories, file counts and any
   problems in `sfdx-project.json`.
@@ -72,8 +90,10 @@ versions may be offered an earlier preview without that API. Tatzeroko then answ
 - `tatzeroko.experimental.apexFactsBackend`: `typescript` (default), `native` or `wasm`, the build that reads
   declarations from Apex files when the workspace is indexed. The Rust builds also keep open Apex editors parsed between
   edits. On complete code the builds give the same answers; on code still being typed, the Rust parser recovers more of
-  the file. If the chosen one cannot load or fails, Tatzeroko logs why, shows it in **Tatzeroko: Show Status**, and
-  continues with TypeScript. Reload the window after changing it.
+  the file. If the native build cannot load, Tatzeroko uses the WebAssembly build, which every VSIX includes, and if that
+  cannot load either, TypeScript; a build that fails after it loaded hands over to TypeScript.
+  **Tatzeroko: Show Status** shows the build in use, the one asked for, and why any was passed over. Reload the window
+  after changing it.
 - Org schemas (experimental): `tatzeroko.experimental.orgBindings` binds a project folder to a Salesforce CLI alias, for
   example `{ ".": "dev" }`.
   - **Tatzeroko: Sync Org Schemas** asks the Salesforce CLI (`sf`) for each bound alias's session and describes the
@@ -110,3 +130,8 @@ Tatzeroko answers only when the files in your workspace decide the answer, and o
 - When two declared dependencies both define a class of the same name, go to definition lists both, and members
   reached through that class are not resolved.
 - Other editors than VS Code are not supported yet.
+
+## Help and feedback
+
+Ask questions or suggest ideas in [Discussions](https://github.com/tatzeroko/tatzeroko/discussions).
+Report reproducible bugs in [Issues](https://github.com/tatzeroko/tatzeroko/issues).
