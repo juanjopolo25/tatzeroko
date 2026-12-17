@@ -64,7 +64,7 @@ The five cases asked are:
 | Apex members: `ApexIndex.memberAccess` | the access modifier decides | the type's rule, then the modifier | as declared | `global` members only | overloads the compiler would see; then `selectOverloads` |
 | SObjects and fields: `SObjectIndex.object` (`metadata/sobject-index.ts`) | yes | yes, through `reaches` | no | yes, prefixed `ns__`, no dependency needed | merged into one view |
 | Child relationships: `SObjectIndex.childRelationship` | yes | **no** (see below) | no | no | none unless exactly one |
-| LWC modules: `LwcIndex.components` (`lwc/lwc-index.ts`) | `c/name`, preferred | `c/name` | no | `ns/name` from any project of that namespace; never from a project without one | the own project's; otherwise none |
+| LWC modules: `LwcIndex.components` (`lwc/lwc-index.ts`) | `c/name`, preferred | `c/name` | no | `ns/name` from any project of that namespace, when the component's bundle is exposed; never from a project without one | the own project's; otherwise none |
 | Named metadata: `NamedIndex.resolve` (`metadata/named-index.ts`) | yes, preferred | yes | no | only with the namespace written, and not `protected` | all; only the own project's when it has any |
 | Apex in generated typings (`typings/generate.ts`, `typings/apex-types.ts`) | unprefixed | unprefixed, through `reaches` | no | `ns.` when class and method are `global`; no dependency needed | the own project's; otherwise none |
 
@@ -72,6 +72,12 @@ Notes:
 - Only `ApexIndex` asks which package directory a file is in. The other indexes
   work per project, and `reaches` counts a dependency declared by any package
   directory of it.
+- An LWC component of another namespace counts only when its `.js-meta.xml`
+  says `isExposed` is true, as Salesforce requires (#55). A bundle whose
+  metadata is missing or lacks a complete `LightningComponentBundle` root
+  exposes nothing. The reader checks that outer root and the flag; it does not
+  validate the full XML schema. Same-namespace use, the project's own
+  components included, does not read the flag.
 - The language server keeps Apex navigation and references to `own` and
   `declared` unless `tatzeroko.experimental.crossProjectApex` is on
   (`language-server/src/routing.ts`).
@@ -87,4 +93,3 @@ Notes:
 - **Typings compare namespaces with their case.** `modulePrefix` compares
   `namespace === project.namespace`; every other index ignores case, as
   Salesforce does (#166).
-- **`isExposed` is not read** for components of other packages (#55).
