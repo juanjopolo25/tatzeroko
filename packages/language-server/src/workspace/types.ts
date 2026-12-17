@@ -29,10 +29,21 @@ export type WorkspaceServiceOptions = {
 	readonly apexFacts?: ApexFactsBackend;
 };
 
+/** A build passed over while loading the requested one, and why. */
+export type ApexFactsFallback = {
+	readonly backend: string;
+	/** Without file paths: `missing: …`, `incompatible with …: …`, `failed to start: …`. */
+	readonly reason: string;
+};
+
 /** An experimental build that extracts Apex facts for indexing. */
 export type ApexFactsBackend = {
-	/** Its name in the status, such as `native (4 threads)`. */
+	/** Its name in the status, such as `native (4 threads)`: the build in use. */
 	readonly name: string;
+	/** The build the setting asks for, which `name` differs from after a fallback. */
+	readonly requested?: string;
+	/** Builds tried before this one, in order, that did not load. */
+	readonly fallbacks?: ReadonlyArray<ApexFactsFallback>;
 	readonly extract: ApexFactsExtractor;
 	/** Stops the build's threads; the service calls it once, when it is disposed. */
 	readonly dispose: () => void;
@@ -99,8 +110,13 @@ export type ServiceStatus = IndexState & {
 	readonly lastScan?: ScanTimings;
 	/** Which build extracts Apex facts of files read from disk. */
 	readonly apexFacts: {
+		/** The build in use, or the last one tried when TypeScript took over. */
 		readonly backend: string;
-		/** Why TypeScript took over from the configured build, if it did. */
+		/** The build the setting asks for. */
+		readonly requested?: string;
+		/** Builds that did not load before `backend`, and why. */
+		readonly fallbacks?: ReadonlyArray<ApexFactsFallback>;
+		/** Why TypeScript took over from `backend`, if it did. */
 		readonly failure?: string;
 		/** Open Apex documents the build keeps parsed, while it works. */
 		readonly openDocuments?: number;
@@ -142,15 +158,27 @@ export type WorkspaceService = {
 		removed: ReadonlyArray<string>,
 	) => void;
 
-	readonly definitions: (file: string, text: string, offset: number) => Span[];
+	/**
+	 * Targets of the name at an offset. With the editor's `version`, inline
+	 * SOQL around it comes from the Apex document store when it holds exactly
+	 * that version.
+	 */
+	readonly definitions: (
+		file: string,
+		text: string,
+		offset: number,
+		version?: number,
+	) => Span[];
 	/**
 	 * Uses of the symbol at an offset. `readText`, when given, reads every
 	 * other file the search needs, so that a caller can keep the texts read.
+	 * `version` is as for `definitions`.
 	 */
 	readonly references: (
 		file: string,
 		text: string,
 		offset: number,
+		version?: number,
 		readText?: (file: string) => Promise<string | undefined>,
 	) => Promise<ReadonlyArray<Span>>;
 	readonly templateCompletion: (
@@ -179,10 +207,15 @@ export type WorkspaceService = {
 		offset: number,
 		version?: number,
 	) => ApexCompletion | undefined;
+	/**
+	 * Markdown for a label or a name in inline SOQL in Apex, as core answers
+	 * it; inline SOQL as for `signatureHelp`.
+	 */
 	readonly apexHover: (
 		file: string,
 		text: string,
 		offset: number,
+		version?: number,
 	) => string | undefined;
 	readonly templateHover: (
 		file: string,
