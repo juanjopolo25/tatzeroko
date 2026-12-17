@@ -74,9 +74,10 @@ Notes:
   directory of it.
 - An LWC component of another namespace counts only when its `.js-meta.xml`
   says `isExposed` is true, as Salesforce requires (#55). A bundle whose
-  metadata is missing or unreadable exposes nothing: without the file the index
-  cannot know, and "never guess" gives no answer rather than a likely one. Same
-  namespace use, the project's own components included, does not read the flag.
+  metadata is missing or lacks a complete `LightningComponentBundle` root
+  exposes nothing. The reader checks that outer root and the flag; it does not
+  validate the full XML schema. Same-namespace use, the project's own
+  components included, does not read the flag.
 - The language server keeps Apex navigation and references to `own` and
   `declared` unless `tatzeroko.experimental.crossProjectApex` is on
   (`language-server/src/routing.ts`).

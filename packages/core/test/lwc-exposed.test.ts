@@ -86,10 +86,18 @@ describe("what a bundle's metadata says", () => {
 
 	it("counts only the element Salesforce accepts", () => {
 		expect(resolves(meta(true))).toBe(true);
-		expect(resolves("<isExposed> true </isExposed>")).toBe(true);
+		expect(
+			resolves(
+				"<LightningComponentBundle><isExposed> true </isExposed></LightningComponentBundle>",
+			),
+		).toBe(true);
 		expect(resolves(meta(false))).toBe(false);
 		expect(resolves("<LightningComponentBundle/>")).toBe(false);
 		expect(resolves("")).toBe(false);
+		// A flag inside a truncated bundle does not make the bundle exposed.
+		expect(
+			resolves("<LightningComponentBundle><isExposed>true</isExposed>"),
+		).toBe(false);
 		// A commented-out element is not what the bundle says.
 		expect(resolves("<!-- <isExposed>true</isExposed> -->")).toBe(false);
 		// Anything but the word Salesforce writes exposes nothing.
