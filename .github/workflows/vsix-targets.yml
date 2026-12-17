@@ -14,25 +14,22 @@ name: VSIX targets
 # - the binaries inside each VSIX are tested under plain Node, as a remote
 #   extension host runs them, Alpine's in Alpine (`test:conformance`);
 # - the universal VSIX, which VS Code installs where no target matches, has
-#   no addon: there the native backend must report that it cannot load, and
-#   TypeScript must answer (`rust-fallback`).
+#   no addon but the WebAssembly build: there the native backend must report
+#   that it is missing and fall back to WebAssembly (`rust-fallback`), and
+#   WebAssembly chosen must index and answer (`rust-wasm`).
 # Nothing is published here. release.extensions.yml calls this workflow and
 # publishes the files it packaged, once every job here has passed: each test
 # checks that the VSIX it installs is the one listed in vsix/SHA256SUMS.
+#
+# Dispatched by hand (workflow_dispatch), on any ref, when a change needs its
+# platform packaging checked before a merge — not on every pull request:
+# decision 10 moves the full platform matrix, darwin included, out of routine
+# PR verification, because the macOS arm64 runners it needs are
+# capacity-constrained. The release path below is unchanged and still
+# mandatory: every target must build and pass where it runs before anything
+# is published.
 
 on:
-  pull_request:
-    paths:
-      - "crates/**"
-      - "Cargo.*"
-      - "rust-toolchain.toml"
-      - "packages/native/**"
-      - "packages/tatzeroko-vscode/**"
-      - "packages/language-server/src/apex-facts-backend.ts"
-      - "scripts/package-vsix.mjs"
-      - "scripts/check-sha256.mjs"
-      - ".github/workflows/release.extensions.yml"
-      - ".github/workflows/vsix-targets.yml"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -220,7 +217,7 @@ jobs:
           - { target: linux-arm64, runner: ubuntu-24.04-arm, suite: rust-native }
           - { target: win32-x64, runner: windows-latest, suite: rust-native }
           - { target: win32-arm64, runner: windows-11-arm, suite: rust-native }
-          - { target: universal, runner: ubuntu-latest, suite: rust-fallback }
+          - { target: universal, runner: ubuntu-latest, suite: rust-fallback rust-wasm }
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4
@@ -256,9 +253,16 @@ jobs:
           pnpm --filter @tatzeroko/native build
           TATZEROKO_ARTIFACTS="$PWD/unpacked/extension/artifacts" pnpm --filter @tatzeroko/native test:conformance
       - run: pnpm --filter tatzeroko-vscode test:compile
+      # `suite` may list several, each run against the same VSIX.
       - if: runner.os == 'Linux'
         working-directory: packages/tatzeroko-vscode
-        run: xvfb-run -a node scripts/vscode-test.mjs ${{ matrix.suite }} --vsix "../../vsix/tatzeroko-vscode-${{ matrix.target }}.vsix"
+        env:
+          SUITES: ${{ matrix.suite }}
+          VSIX: ../../vsix/tatzeroko-vscode-${{ matrix.target }}.vsix
+        run: |
+          for suite in $SUITES; do
+            xvfb-run -a node scripts/vscode-test.mjs "$suite" --vsix "$VSIX"
+          done
       - if: runner.os != 'Linux'
         working-directory: packages/tatzeroko-vscode
         run: node scripts/vscode-test.mjs ${{ matrix.suite }} --vsix "../../vsix/tatzeroko-vscode-${{ matrix.target }}.vsix"

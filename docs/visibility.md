@@ -60,7 +60,7 @@ The five cases asked are:
 
 | Index | Own | Declared | Same namespace, unrelated | Other namespace | Several |
 |---|---|---|---|---|---|
-| Apex types: `ApexIndex.resolveType` (`index/apex-index.ts`) | `own`; a sibling package it does not declare is `undeclared` | `declared` | `undeclared`, and only `global` or `@NamespaceAccessible` types | written `ns.Name`, `global` types only; `declared` or `undeclared` | all of the best rank (`own`, then `declared`, then `undeclared`); callers must not pick |
+| Apex types: `ApexIndex.resolveType` (`index/apex-index.ts`) | `own`; a sibling package it does not declare is `undeclared` | `declared` | `undeclared`, and only `global` or `@NamespaceAccessible` types, an inner type also within its outer types' modifiers | written `ns.Name`, `global` types only (and inner types only within `global` outer types); `declared` or `undeclared` | all of the best rank (`own`, then `declared`, then `undeclared`); callers must not pick |
 | Apex members: `ApexIndex.memberAccess` | the access modifier decides | the type's rule, then the modifier | as declared | `global` members only | overloads the compiler would see; then `selectOverloads` |
 | SObjects and fields: `SObjectIndex.object` (`metadata/sobject-index.ts`) | yes | yes, through `reaches` | no | yes, prefixed `ns__`, no dependency needed | merged into one view |
 | Child relationships: `SObjectIndex.childRelationship` | yes | **no** (see below) | no | no | none unless exactly one |
@@ -93,6 +93,3 @@ Notes:
 - **Typings compare namespaces with their case.** `modulePrefix` compares
   `namespace === project.namespace`; every other index ignores case, as
   Salesforce does (#166).
-
-Inner Apex types are judged by their own modifiers only, not their outer
-type's (#59).

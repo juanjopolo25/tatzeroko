@@ -1,7 +1,15 @@
 {
 	"name": "tatzeroko-vscode",
 	"displayName": "Tatzeroko Language Tools",
-	"description": "Brings enhanced tooling and Salesforce-specific language features directly into your editor.",
+	"description": "Follow Apex imports from Lightning web components, see parameter and return types, and navigate Salesforce code and metadata in VS Code.",
+	"keywords": [
+		"salesforce",
+		"apex",
+		"lwc",
+		"soql",
+		"visualforce",
+		"aura"
+	],
 	"version": "0.0.0",
 	"private": true,
 	"author": "Tatzeroko Contributors",
@@ -9,12 +17,13 @@
 	"license": "Apache-2.0",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/tatzeroko/tatzeroko.git"
+		"url": "https://github.com/tatzeroko/tatzeroko.git",
+		"directory": "packages/tatzeroko-vscode"
 	},
 	"bugs": {
 		"url": "https://github.com/tatzeroko/tatzeroko/issues"
 	},
-	"homepage": "https://github.com/tatzeroko/tatzeroko#readme",
+	"homepage": "https://tatzeroko.dev",
 	"packageManager": "pnpm@10.28.0",
 	"main": "./dist/extension.js",
 	"engines": {
@@ -79,12 +88,12 @@
 					],
 					"enumDescriptions": [
 						"Tatzeroko's TypeScript, the reference.",
-						"The Rust build for this platform, on up to four threads.",
-						"The Rust build as WebAssembly, on one thread: for comparison, as it is slower than TypeScript."
+						"The Rust build for this platform, on up to four threads; where it cannot load, the WebAssembly build, then TypeScript.",
+						"The Rust build as WebAssembly, on one thread, which every VSIX includes; where it cannot load, TypeScript."
 					],
 					"default": "typescript",
 					"scope": "window",
-					"markdownDescription": "Experimental. Which build reads declarations from Apex files when the workspace is indexed. The Rust builds also keep open Apex editors parsed between edits. On complete code the builds give the same answers; on code still being typed, the Rust parser recovers more of the file. If the chosen build cannot load or fails, Tatzeroko logs why, shows it in **Tatzeroko: Show Status**, and continues with TypeScript. Reload the window after changing this."
+					"markdownDescription": "Experimental. Which build reads declarations from Apex files when the workspace is indexed. The Rust builds also keep open Apex editors parsed between edits. On complete code the builds give the same answers; on code still being typed, the Rust parser recovers more of the file. If the native build cannot load, Tatzeroko uses the WebAssembly build, and if that cannot load either, TypeScript; a build that fails after it loaded hands over to TypeScript. **Tatzeroko: Show Status** shows the build in use, the one asked for, and why any was passed over. Reload the window after changing this."
 				},
 				"tatzeroko.experimental.orgBindings": {
 					"type": "object",
