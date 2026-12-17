@@ -66,9 +66,11 @@ TypeScript 7 reported nothing.
 
 ## The typed report
 
-**T1. It is requested for every corrected document.** The middleware sends
-`tatzeroko/diagnostics` with `{ uri }` on each `textDocument/diagnostic` call
-(`diagnostics.ts`), whether or not TypeScript 7 reported items.
+**T1. It is requested for each full report with a document URI.** The
+middleware returns TypeScript 7's result without requesting
+`tatzeroko/diagnostics` when `items` is absent or `textDocument.uri` is missing.
+After those guards, it sends `tatzeroko/diagnostics` with `{ uri }` for the
+full report, whether or not TypeScript 7 reported items (`diagnostics.ts`).
 
 **T2. A missing typed report is not an error.** `HelperRequests.send()`
 (`helper-requests.ts`) returns `null` when the language client is not running,
