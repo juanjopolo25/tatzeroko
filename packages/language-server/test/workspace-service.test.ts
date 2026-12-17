@@ -132,7 +132,7 @@ describe("WorkspaceService", () => {
 			),
 		).toEqual({
 			signature:
-				"search(params: { query?: string | null }): Promise<_.SObjectRecord[]>",
+				"search(params: { query?: string | null }): Promise<SObjectRecord[]>",
 		});
 	});
 
